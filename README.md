@@ -477,7 +477,7 @@ fn main() {
 
 <details>
 
-<summary>🕹️ Moving the Cursor!</summary>
+<summary> Moving the Cursor!</summary>
 
 You can easily move the cursor using the `Mov::cur().dir()` method along with key inputs. This snippet shows a typical setup using `Key::o()` with `KeyType` directions.
 
