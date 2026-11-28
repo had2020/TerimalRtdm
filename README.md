@@ -1,18 +1,7 @@
-<details>
-<summary>Table of Contents</summary>
-
-- [⏱️ Quickstart](#quickstart)
-- [📚 Documentation](#fast-documentation)
-- [🧩 Templates](#templates)
-- [👁️ Built with TerimalRtdm](#built-with-TerimalRtdm)
-- [⭐️ Leave a star!](#⭐️-Support-futher-development,-with-a-<mark>star</mark>!)
-- [⌨️ Contributing](#contributing)
-- [📄 License](#license)
-
-</details>
-
 ## TerimalRtdm
 Dependencless, Ideomatic, Rust Terimal Interface Library for quick CUIs when you need a tool ready pronto!
+
+    NOW with Minifb support for shell wrappers!    cargo add TerimalRtdm --features minifb
 
 <p align="center">
   <img src="https://github.com/user-attachments/assets/f0b8b933-910f-473c-8d1f-ef9c9d54ca1c" alt="demo" />
@@ -226,7 +215,7 @@ You can `click` each instruction to open, and see code changes.
 
 <details>
   
-<summary>1️⃣ First off we need <mark>add the crate</mark> and use it in our code, in case you have not done that already.</summary>
+<summary>1️ First off we need <mark>add the crate</mark> and use it in our code, in case you have not done that already.</summary>
 
 Add our crate to your toml:
 ```shell
@@ -242,7 +231,7 @@ use TerimalRtdm::*;
 
 <details>
 
-<summary>2️⃣ You will need to <mark>setup the `App` variable</mark>, which is a struct that holds the core information, such as the key pressed, cursor position used to move the terminal cursor, and the rendering pool.</summary>
+<summary>2️ You will need to <mark>setup the `App` variable</mark>, which is a struct that holds the core information, such as the key pressed, cursor position used to move the terminal cursor, and the rendering pool.</summary>
 
 ```rust
 use TerimalRtdm::*;
@@ -257,7 +246,7 @@ fn main() {
 
 <details>
 
-<summary>3️⃣ Rust prints to the terimal on start up, so let's <mark>clear</mark> that.</summary>
+<summary>3️ Rust prints to the terimal on start up, so let's <mark>clear</mark> that.</summary>
 
 ```rust
 use TerimalRtdm::*;
@@ -273,7 +262,7 @@ fn main() {
 
 <details>
 
-<summary>4️⃣ You can choose the <mark>show or hide the cursor</mark>.</summary>
+<summary>4️ You can choose the <mark>show or hide the cursor</mark>.</summary>
 
 ```rust
 use TerimalRtdm::*;
@@ -290,7 +279,7 @@ fn main() {
 
 <details>
 
-<summary>5️⃣ The majority of the program will run within a single <mark>loop</mark>, that iterates per each input.</summary>
+<summary>5️ The majority of the program will run within a single <mark>loop</mark>, that iterates per each input.</summary>
 
 ```rust
 use TerimalRtdm::*;
@@ -310,7 +299,7 @@ fn main() {
 
 <details>
 
-<summary>6️⃣ <mark>Showing some basic text.</mark> </summary>
+<summary>6️ <mark>Showing some basic text.</mark> </summary>
 
 ```rust
 use TerimalRtdm::*;
@@ -351,7 +340,7 @@ Text::new()
 
 <details>
 
-<summary>7️⃣ Simple <mark>check for input</mark> on our escape, this is optional, but something tells me, you might want a way to leave program eventually no matter how good it is.</summary>
+<summary>7️ Simple <mark>check for input</mark> on our escape, this is optional, but something tells me, you might want a way to leave program eventually no matter how good it is.</summary>
 
 
 `KeyType` is an enum representing **all possible key combinations**.  
@@ -390,7 +379,7 @@ if Key::o().no_clear().pressed(&mut app, KeyType::Esc) { // Example of using no_
 
 <details>
 
-<summary>8️⃣ Then at the end of the loop we can <mark>render</mark> all our text.</summary>
+<summary>8️ Then at the end of the loop we can <mark>render</mark> all our text.</summary>
 
 ```rust
 use TerimalRtdm::*;
@@ -417,7 +406,7 @@ fn main() {
 
 <details>
 
-<summary>9️⃣ Last but not least we should <mark>collect the current press</mark> in our iteration of the loop.</summary>
+<summary>9 Last but not least we should <mark>collect the current press</mark> in our iteration of the loop.</summary>
 
 This allows us to check for this input next loop.
 
@@ -459,7 +448,7 @@ app.enable_f_row_and_arrow = true;
 
 <details>
 
-<summary>🔟 Lastly, we should have our last line <mark>restore the terminal settings</mark> like raw capture mode and cursor visibility.</summary>
+<summary> Lastly, we should have our last line <mark>restore the terminal settings</mark> like raw capture mode and cursor visibility.</summary>
 
 ```rust
 use TerimalRtdm::*;
@@ -537,17 +526,9 @@ if Key::o().no_clear().pressed(&mut app, KeyType::l) {
 https://github.com/had2020/TerimalRtdm
 
 ## Built with TerimalRtdm
-Note these projects are outdated, but still demonstrate capabilities of the crate.
-Both projects were built with verison 0.0.3, which is less ideomatic, and missing a lot of higher level features.
 
 - For a Nano like text editer
 [Runo](https://github.com/had2020/Runo)
-
-- For a terimal based web browser.
-[RusosBr](https://github.com/had2020/RusosBr)
-
-- Not outdated but, WIP vim clone in Rust.
-[Hadrium](https://github.com/had2020/Hadrium)
 
 ## License
 
