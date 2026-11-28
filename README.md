@@ -96,7 +96,7 @@ To use the `minifb` backend, enable the `minifb` feature flag in your project's 
 
 ```toml
 [dependencies]
-TerimalRtdm = { version = "0.5.0", features = ["minifb"] }
+TerimalRtdm = { version = "0.0.5", features = ["minifb"] }
 ```
 
 *(Or, if you are running examples directly within the `TerimalRtdm` repository, pass the flag via Cargo CLI:)*
