@@ -1,18 +1,6 @@
-
-[dependencies]
-
-[profile.dev]
-opt-level = 1
-
-[profile.release]
-opt-level = 3
-
-[lib]
-path = "src/lib.rs"
-
 [package]
 name = "TerimalRtdm"
-version = "0.0.4"
+version = "0.0.5"
 edition = "2021"
 authors = ["Hadrian Lazic"]
 description = "Lightwight, Simple, Easy to read, Ideomatic Rust Terimal Interface Library for CUIs"
@@ -25,3 +13,17 @@ categories = [
     "command-line-interface",
     "command-line-utilities",
 ]
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+minifb = { version = "0.29", optional = true }
+
+[features]
+default = []
+minifb = ["dep:minifb"]
+
+[[example]]
+name = "minifb_wrapper"
+required-features = ["minifb"]

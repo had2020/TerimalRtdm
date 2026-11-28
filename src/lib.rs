@@ -1356,3 +1356,1049 @@ impl Animation {
     }
 }
 */
+
+// This is a simple minifb wrapper that one use as a feature
+// turn their pre-existing TUIs into shell wrappers, that can
+// act like standalone apps that don't require a shell to be opened.
+// Mostly its just a feature that I use on some of my projects, that
+// need a simple UI in a small amount of time.
+
+/*
+MINIFB standalone shell wrapper
+*/
+
+#[cfg(feature = "minifb")]
+use minifb::{Key as MKey, KeyRepeat, Window, WindowOptions};
+
+#[cfg(feature = "minifb")]
+const FONT_W: usize = 8;
+#[cfg(feature = "minifb")]
+const FONT_H: usize = 8;
+
+#[cfg(feature = "minifb")]
+#[inline(always)]
+const fn rgb(r: u8, g: u8, b: u8) -> u32 {
+    ((r as u32) << 16) | ((g as u32) << 8) | (b as u32)
+}
+
+#[cfg(feature = "minifb")]
+const DEFAULT_FG: u32 = rgb(220, 224, 232);
+#[cfg(feature = "minifb")]
+const DEFAULT_BG: u32 = rgb(16, 18, 24);
+
+#[cfg(feature = "minifb")]
+#[inline(always)]
+fn ansi_to_rgb(code: i16, is_bg: bool) -> u32 {
+    match code {
+        39 => DEFAULT_FG,
+        49 => DEFAULT_BG,
+        30 | 40 => rgb(20, 22, 28),
+        31 | 41 => rgb(224, 72, 72),
+        32 | 42 => rgb(72, 208, 112),
+        33 | 43 => rgb(232, 196, 72),
+        34 | 44 => rgb(72, 132, 232),
+        35 | 45 => rgb(196, 92, 224),
+        36 | 46 => rgb(72, 204, 216),
+        37 | 47 => rgb(220, 224, 232),
+        90 | 100 => rgb(96, 104, 120),
+        91 | 101 => rgb(255, 110, 110),
+        92 | 102 => rgb(110, 245, 150),
+        93 | 103 => rgb(255, 228, 110),
+        94 | 104 => rgb(110, 168, 255),
+        95 | 105 => rgb(232, 132, 255),
+        96 | 106 => rgb(110, 240, 250),
+        97 | 107 => rgb(255, 255, 255),
+        _ => {
+            if is_bg {
+                DEFAULT_BG
+            } else {
+                DEFAULT_FG
+            }
+        }
+    }
+}
+
+#[cfg(feature = "minifb")]
+pub struct MinifbShell {
+    pub window: Window,
+    pub buffer: Vec<u32>,
+    pub cols: usize,
+    pub rows: usize,
+    pub scale: usize,
+    pub width: usize,
+    pub height: usize,
+}
+
+#[cfg(feature = "minifb")]
+impl MinifbShell {
+    pub fn new(title: &str, cols: usize, rows: usize, scale: usize) -> Self {
+        let width = cols * FONT_W * scale;
+        let height = rows * FONT_H * scale;
+
+        let mut window = Window::new(
+            title,
+            width,
+            height,
+            WindowOptions {
+                resize: false,
+                ..WindowOptions::default()
+            },
+        )
+        .expect("Failed to create minifb window");
+
+        window.set_target_fps(60);
+
+        Self {
+            window,
+            buffer: vec![DEFAULT_BG; width * height],
+            cols,
+            rows,
+            scale,
+            width,
+            height,
+        }
+    }
+
+    #[cfg(feature = "minifb")]
+    #[inline(always)]
+    pub fn is_open(&self) -> bool {
+        self.window.is_open()
+    }
+
+    #[cfg(feature = "minifb")]
+    pub fn poll_input(&mut self, app: &mut App) -> bool {
+        let shift =
+            self.window.is_key_down(MKey::LeftShift) || self.window.is_key_down(MKey::RightShift);
+
+        let keys = self.window.get_keys_pressed(KeyRepeat::Yes);
+        if let Some(&k) = keys.first() {
+            app.keypressed = map_minifb_key(k, shift);
+            true
+        } else {
+            app.keypressed = KeyType::Null;
+            false
+        }
+    }
+
+    #[cfg(feature = "minifb")]
+    pub fn render(&mut self, app: &App) {
+        self.buffer.fill(DEFAULT_BG);
+
+        let max_rows = app.letter_grid.len().min(self.rows);
+        for row in 0..max_rows {
+            let line = &app.letter_grid[row];
+            let max_cols = line.len().min(self.cols);
+            for col in 0..max_cols {
+                let cell = &line[col];
+                let fg = ansi_to_rgb(cell.fg_code, false);
+                let bg = ansi_to_rgb(cell.bg_code, true);
+                let bold = cell.style == 1;
+                let underline = cell.style == 4;
+                self.draw_cell(col, row, cell.ch, fg, bg, bold, underline);
+            }
+        }
+
+        if let Virtualcursor::Position { pos } = app.virtual_cursor {
+            if pos.y < self.rows && pos.x < self.cols {
+                let (mut ch, mut fg_code, mut bg_code, mut style) = (' ', 39, 49, 0);
+
+                if pos.y < app.letter_grid.len() && pos.x < app.letter_grid[pos.y].len() {
+                    let cell = &app.letter_grid[pos.y][pos.x];
+                    ch = cell.ch;
+                    fg_code = cell.fg_code;
+                    bg_code = cell.bg_code;
+                    style = cell.style;
+                }
+
+                style = match app.virtual_cursor_theme.style {
+                    ChangeStyle::On {
+                        style: Style::Reset,
+                    } => 0,
+                    ChangeStyle::On { style: Style::Bold } => 1,
+                    ChangeStyle::On {
+                        style: Style::Italic,
+                    } => 3,
+                    ChangeStyle::On {
+                        style: Style::Underline,
+                    } => 4,
+                    ChangeStyle::No => style,
+                };
+
+                fg_code = match app.virtual_cursor_theme.fg_code {
+                    ChangeColor::On { color } => color_to_ansi_code(&color, false),
+                    ChangeColor::No => fg_code,
+                };
+
+                bg_code = match app.virtual_cursor_theme.bg_code {
+                    ChangeColor::On { color } => color_to_ansi_code(&color, true),
+                    ChangeColor::No => bg_code,
+                };
+
+                ch = match app.virtual_cursor_theme.ch {
+                    ChangeCh::On { ch: c } => c,
+                    ChangeCh::No => ch,
+                };
+
+                let (fg, bg) = if matches!(app.virtual_cursor_theme.bg_code, ChangeColor::No)
+                    && matches!(app.virtual_cursor_theme.ch, ChangeCh::No)
+                {
+                    (ansi_to_rgb(bg_code, true), ansi_to_rgb(fg_code, false))
+                } else {
+                    (ansi_to_rgb(fg_code, false), ansi_to_rgb(bg_code, true))
+                };
+
+                self.draw_cell(pos.x, pos.y, ch, fg, bg, style == 1, style == 4);
+            }
+        }
+
+        self.window
+            .update_with_buffer(&self.buffer, self.width, self.height)
+            .expect("Failed to update minifb buffer");
+    }
+
+    #[cfg(feature = "minifb")]
+    #[inline]
+    fn draw_cell(
+        &mut self,
+        col: usize,
+        row: usize,
+        ch: char,
+        fg: u32,
+        bg: u32,
+        bold: bool,
+        underline: bool,
+    ) {
+        let glyph = glyph_8x8(ch);
+        let base_x = col * FONT_W * self.scale;
+        let base_y = row * FONT_H * self.scale;
+        let scale = self.scale;
+        let stride = self.width;
+
+        for gy in 0..FONT_H {
+            let mut bits = glyph[gy];
+            if bold {
+                bits |= bits >> 1;
+            }
+            if underline && gy == FONT_H - 1 {
+                bits = 0b1111_1111;
+            }
+
+            for sy in 0..scale {
+                let row_offset = (base_y + gy * scale + sy) * stride + base_x;
+                for gx in 0..FONT_W {
+                    let is_set = ((bits >> (7 - gx)) & 0b0000_0001) != 0;
+                    let color = if is_set { fg } else { bg };
+                    let px_start = row_offset + gx * scale;
+                    for sx in 0..scale {
+                        self.buffer[px_start + sx] = color;
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[cfg(feature = "minifb")]
+fn map_minifb_key(key: MKey, shift: bool) -> KeyType {
+    match key {
+        MKey::Escape => KeyType::Esc,
+        MKey::F1 => KeyType::F1,
+        MKey::F2 => KeyType::F2,
+        MKey::F3 => KeyType::F3,
+        MKey::F4 => KeyType::F4,
+        MKey::F5 => KeyType::F5,
+        MKey::F6 => KeyType::F6,
+        MKey::F7 => KeyType::F7,
+        MKey::F8 => KeyType::F8,
+        MKey::F9 => KeyType::F9,
+        MKey::F10 => KeyType::F10,
+        MKey::F11 => KeyType::F11,
+        MKey::F12 => KeyType::F12,
+
+        MKey::Up => KeyType::UpArrow,
+        MKey::Down => KeyType::DownArrow,
+        MKey::Right => KeyType::RightArrow,
+        MKey::Left => KeyType::LeftArrow,
+
+        MKey::A => {
+            if shift {
+                KeyType::A
+            } else {
+                KeyType::a
+            }
+        }
+        MKey::B => {
+            if shift {
+                KeyType::B
+            } else {
+                KeyType::b
+            }
+        }
+        MKey::C => {
+            if shift {
+                KeyType::C
+            } else {
+                KeyType::c
+            }
+        }
+        MKey::D => {
+            if shift {
+                KeyType::D
+            } else {
+                KeyType::d
+            }
+        }
+        MKey::E => {
+            if shift {
+                KeyType::E
+            } else {
+                KeyType::e
+            }
+        }
+        MKey::F => {
+            if shift {
+                KeyType::F
+            } else {
+                KeyType::f
+            }
+        }
+        MKey::G => {
+            if shift {
+                KeyType::G
+            } else {
+                KeyType::g
+            }
+        }
+        MKey::H => {
+            if shift {
+                KeyType::H
+            } else {
+                KeyType::h
+            }
+        }
+        MKey::I => {
+            if shift {
+                KeyType::I
+            } else {
+                KeyType::i
+            }
+        }
+        MKey::J => {
+            if shift {
+                KeyType::J
+            } else {
+                KeyType::j
+            }
+        }
+        MKey::K => {
+            if shift {
+                KeyType::K
+            } else {
+                KeyType::k
+            }
+        }
+        MKey::L => {
+            if shift {
+                KeyType::L
+            } else {
+                KeyType::l
+            }
+        }
+        MKey::M => {
+            if shift {
+                KeyType::M
+            } else {
+                KeyType::m
+            }
+        }
+        MKey::N => {
+            if shift {
+                KeyType::N
+            } else {
+                KeyType::n
+            }
+        }
+        MKey::O => {
+            if shift {
+                KeyType::O
+            } else {
+                KeyType::o
+            }
+        }
+        MKey::P => {
+            if shift {
+                KeyType::P
+            } else {
+                KeyType::p
+            }
+        }
+        MKey::Q => {
+            if shift {
+                KeyType::Q
+            } else {
+                KeyType::q
+            }
+        }
+        MKey::R => {
+            if shift {
+                KeyType::R
+            } else {
+                KeyType::r
+            }
+        }
+        MKey::S => {
+            if shift {
+                KeyType::S
+            } else {
+                KeyType::s
+            }
+        }
+        MKey::T => {
+            if shift {
+                KeyType::T
+            } else {
+                KeyType::t
+            }
+        }
+        MKey::U => {
+            if shift {
+                KeyType::U
+            } else {
+                KeyType::u
+            }
+        }
+        MKey::V => {
+            if shift {
+                KeyType::V
+            } else {
+                KeyType::v
+            }
+        }
+        MKey::W => {
+            if shift {
+                KeyType::W
+            } else {
+                KeyType::w
+            }
+        }
+        MKey::X => {
+            if shift {
+                KeyType::X
+            } else {
+                KeyType::x
+            }
+        }
+        MKey::Y => {
+            if shift {
+                KeyType::Y
+            } else {
+                KeyType::y
+            }
+        }
+        MKey::Z => {
+            if shift {
+                KeyType::Z
+            } else {
+                KeyType::z
+            }
+        }
+
+        MKey::Key0 => {
+            if shift {
+                KeyType::RightParen
+            } else {
+                KeyType::Zero
+            }
+        }
+        MKey::Key1 => {
+            if shift {
+                KeyType::ExclamationMark
+            } else {
+                KeyType::One
+            }
+        }
+        MKey::Key2 => {
+            if shift {
+                KeyType::At
+            } else {
+                KeyType::Two
+            }
+        }
+        MKey::Key3 => {
+            if shift {
+                KeyType::Hash
+            } else {
+                KeyType::Three
+            }
+        }
+        MKey::Key4 => {
+            if shift {
+                KeyType::Dollar
+            } else {
+                KeyType::Four
+            }
+        }
+        MKey::Key5 => {
+            if shift {
+                KeyType::Percent
+            } else {
+                KeyType::Five
+            }
+        }
+        MKey::Key6 => {
+            if shift {
+                KeyType::Caret
+            } else {
+                KeyType::Six
+            }
+        }
+        MKey::Key7 => {
+            if shift {
+                KeyType::Ampersand
+            } else {
+                KeyType::Seven
+            }
+        }
+        MKey::Key8 => {
+            if shift {
+                KeyType::Asterisk
+            } else {
+                KeyType::Eight
+            }
+        }
+        MKey::Key9 => {
+            if shift {
+                KeyType::LeftParen
+            } else {
+                KeyType::Nine
+            }
+        }
+
+        MKey::Space => KeyType::Space,
+        MKey::Tab => KeyType::Tab,
+        MKey::Enter => KeyType::Enter,
+        MKey::Backspace => KeyType::Backspace,
+        MKey::Minus => {
+            if shift {
+                KeyType::Underscore
+            } else {
+                KeyType::Minus
+            }
+        }
+        MKey::Equal => {
+            if shift {
+                KeyType::Plus
+            } else {
+                KeyType::Equal
+            }
+        }
+        MKey::LeftBracket => {
+            if shift {
+                KeyType::LeftBrace
+            } else {
+                KeyType::LeftBracket
+            }
+        }
+        MKey::RightBracket => {
+            if shift {
+                KeyType::RightBrace
+            } else {
+                KeyType::RightBracket
+            }
+        }
+        MKey::Backslash => {
+            if shift {
+                KeyType::Pipe
+            } else {
+                KeyType::Backslash
+            }
+        }
+        MKey::Semicolon => {
+            if shift {
+                KeyType::Colon
+            } else {
+                KeyType::Semicolon
+            }
+        }
+        MKey::Apostrophe => {
+            if shift {
+                KeyType::Quote
+            } else {
+                KeyType::Apostrophe
+            }
+        }
+        MKey::Comma => {
+            if shift {
+                KeyType::LessThan
+            } else {
+                KeyType::Comma
+            }
+        }
+        MKey::Period => {
+            if shift {
+                KeyType::GreaterThan
+            } else {
+                KeyType::Dot
+            }
+        }
+        MKey::Slash => {
+            if shift {
+                KeyType::QuestionMark
+            } else {
+                KeyType::Slash
+            }
+        }
+        MKey::Backquote => {
+            if shift {
+                KeyType::Tilde
+            } else {
+                KeyType::Backtick
+            }
+        }
+
+        _ => KeyType::Unknown,
+    }
+}
+
+#[cfg(feature = "minifb")]
+#[inline(always)]
+fn glyph_8x8(ch: char) -> [u8; 8] {
+    match ch.to_ascii_uppercase() {
+        ' ' => [0; 8],
+        'A' => [
+            0b0011_1100,
+            0b0110_0110,
+            0b0110_0110,
+            0b0111_1110,
+            0b0110_0110,
+            0b0110_0110,
+            0b0110_0110,
+            0b0000_0000,
+        ],
+        'B' => [
+            0b0111_1100,
+            0b0110_0110,
+            0b0110_0110,
+            0b0111_1100,
+            0b0110_0110,
+            0b0110_0110,
+            0b0111_1100,
+            0b0000_0000,
+        ],
+        'C' => [
+            0b0011_1100,
+            0b0110_0110,
+            0b0110_0000,
+            0b0110_0000,
+            0b0110_0000,
+            0b0110_0110,
+            0b0011_1100,
+            0b0000_0000,
+        ],
+        'D' => [
+            0b0111_1000,
+            0b0110_1100,
+            0b0110_0110,
+            0b0110_0110,
+            0b0110_0110,
+            0b0110_1100,
+            0b0111_1000,
+            0b0000_0000,
+        ],
+        'E' => [
+            0b0111_1110,
+            0b0110_0000,
+            0b0110_0000,
+            0b0111_1100,
+            0b0110_0000,
+            0b0110_0000,
+            0b0111_1110,
+            0b0000_0000,
+        ],
+        'F' => [
+            0b0111_1110,
+            0b0110_0000,
+            0b0110_0000,
+            0b0111_1100,
+            0b0110_0000,
+            0b0110_0000,
+            0b0110_0000,
+            0b0000_0000,
+        ],
+        'G' => [
+            0b0011_1100,
+            0b0110_0110,
+            0b0110_0000,
+            0b0110_1110,
+            0b0110_0110,
+            0b0110_0110,
+            0b0011_1110,
+            0b0000_0000,
+        ],
+        'H' => [
+            0b0110_0110,
+            0b0110_0110,
+            0b0110_0110,
+            0b0111_1110,
+            0b0110_0110,
+            0b0110_0110,
+            0b0110_0110,
+            0b0000_0000,
+        ],
+        'I' => [
+            0b0011_1100,
+            0b0001_1000,
+            0b0001_1000,
+            0b0001_1000,
+            0b0001_1000,
+            0b0001_1000,
+            0b0011_1100,
+            0b0000_0000,
+        ],
+        'J' => [
+            0b0001_1110,
+            0b0000_1100,
+            0b0000_1100,
+            0b0000_1100,
+            0b0110_1100,
+            0b0110_1100,
+            0b0011_1000,
+            0b0000_0000,
+        ],
+        'K' => [
+            0b0110_0110,
+            0b0110_1100,
+            0b0111_1000,
+            0b0111_0000,
+            0b0111_1000,
+            0b0110_1100,
+            0b0110_0110,
+            0b0000_0000,
+        ],
+        'L' => [
+            0b0110_0000,
+            0b0110_0000,
+            0b0110_0000,
+            0b0110_0000,
+            0b0110_0000,
+            0b0110_0000,
+            0b0111_1110,
+            0b0000_0000,
+        ],
+        'M' => [
+            0b0110_0011,
+            0b0111_0111,
+            0b0111_1111,
+            0b0110_1011,
+            0b0110_0011,
+            0b0110_0011,
+            0b0110_0011,
+            0b0000_0000,
+        ],
+        'N' => [
+            0b0110_0110,
+            0b0111_0110,
+            0b0111_1110,
+            0b0110_1110,
+            0b0110_0110,
+            0b0110_0110,
+            0b0110_0110,
+            0b0000_0000,
+        ],
+        'O' => [
+            0b0011_1100,
+            0b0110_0110,
+            0b0110_0110,
+            0b0110_0110,
+            0b0110_0110,
+            0b0110_0110,
+            0b0011_1100,
+            0b0000_0000,
+        ],
+        'P' => [
+            0b0111_1100,
+            0b0110_0110,
+            0b0110_0110,
+            0b0111_1100,
+            0b0110_0000,
+            0b0110_0000,
+            0b0110_0000,
+            0b0000_0000,
+        ],
+        'Q' => [
+            0b0011_1100,
+            0b0110_0110,
+            0b0110_0110,
+            0b0110_0110,
+            0b0110_1110,
+            0b0011_1100,
+            0b0000_1110,
+            0b0000_0000,
+        ],
+        'R' => [
+            0b0111_1100,
+            0b0110_0110,
+            0b0110_0110,
+            0b0111_1100,
+            0b0110_1100,
+            0b0110_0110,
+            0b0110_0110,
+            0b0000_0000,
+        ],
+        'S' => [
+            0b0011_1100,
+            0b0110_0110,
+            0b0110_0000,
+            0b0011_1100,
+            0b0000_0110,
+            0b0110_0110,
+            0b0011_1100,
+            0b0000_0000,
+        ],
+        'T' => [
+            0b0111_1110,
+            0b0001_1000,
+            0b0001_1000,
+            0b0001_1000,
+            0b0001_1000,
+            0b0001_1000,
+            0b0001_1000,
+            0b0000_0000,
+        ],
+        'U' => [
+            0b0110_0110,
+            0b0110_0110,
+            0b0110_0110,
+            0b0110_0110,
+            0b0110_0110,
+            0b0110_0110,
+            0b0011_1100,
+            0b0000_0000,
+        ],
+        'V' => [
+            0b0110_0110,
+            0b0110_0110,
+            0b0110_0110,
+            0b0110_0110,
+            0b0110_0110,
+            0b0011_1100,
+            0b0001_1000,
+            0b0000_0000,
+        ],
+        'W' => [
+            0b0110_0011,
+            0b0110_0011,
+            0b0110_0011,
+            0b0110_1011,
+            0b0111_1111,
+            0b0111_0111,
+            0b0110_0011,
+            0b0000_0000,
+        ],
+        'X' => [
+            0b0110_0110,
+            0b0110_0110,
+            0b0011_1100,
+            0b0001_1000,
+            0b0011_1100,
+            0b0110_0110,
+            0b0110_0110,
+            0b0000_0000,
+        ],
+        'Y' => [
+            0b0110_0110,
+            0b0110_0110,
+            0b0011_1100,
+            0b0001_1000,
+            0b0001_1000,
+            0b0001_1000,
+            0b0001_1000,
+            0b0000_0000,
+        ],
+        'Z' => [
+            0b0111_1110,
+            0b0000_0110,
+            0b0000_1100,
+            0b0001_1000,
+            0b0011_0000,
+            0b0110_0000,
+            0b0111_1110,
+            0b0000_0000,
+        ],
+        '0' => [
+            0b0011_1100,
+            0b0110_0110,
+            0b0110_1110,
+            0b0111_0110,
+            0b0110_0110,
+            0b0110_0110,
+            0b0011_1100,
+            0b0000_0000,
+        ],
+        '1' => [
+            0b0001_1000,
+            0b0011_1000,
+            0b0001_1000,
+            0b0001_1000,
+            0b0001_1000,
+            0b0001_1000,
+            0b0111_1110,
+            0b0000_0000,
+        ],
+        '2' => [
+            0b0011_1100,
+            0b0110_0110,
+            0b0000_0110,
+            0b0001_1100,
+            0b0011_0000,
+            0b0110_0000,
+            0b0111_1110,
+            0b0000_0000,
+        ],
+        '3' => [
+            0b0011_1100,
+            0b0110_0110,
+            0b0000_0110,
+            0b0001_1100,
+            0b0000_0110,
+            0b0110_0110,
+            0b0011_1100,
+            0b0000_0000,
+        ],
+        '4' => [
+            0b0000_1100,
+            0b0001_1100,
+            0b0011_1100,
+            0b0110_1100,
+            0b0111_1110,
+            0b0000_1100,
+            0b0000_1100,
+            0b0000_0000,
+        ],
+        '5' => [
+            0b0111_1110,
+            0b0110_0000,
+            0b0111_1100,
+            0b0000_0110,
+            0b0000_0110,
+            0b0110_0110,
+            0b0011_1100,
+            0b0000_0000,
+        ],
+        '6' => [
+            0b0011_1100,
+            0b0110_0000,
+            0b0111_1100,
+            0b0110_0110,
+            0b0110_0110,
+            0b0110_0110,
+            0b0011_1100,
+            0b0000_0000,
+        ],
+        '7' => [
+            0b0111_1110,
+            0b0000_0110,
+            0b0000_1100,
+            0b0001_1000,
+            0b0011_0000,
+            0b0011_0000,
+            0b0011_0000,
+            0b0000_0000,
+        ],
+        '8' => [
+            0b0011_1100,
+            0b0110_0110,
+            0b0110_0110,
+            0b0011_1100,
+            0b0110_0110,
+            0b0110_0110,
+            0b0011_1100,
+            0b0000_0000,
+        ],
+        '9' => [
+            0b0011_1100,
+            0b0110_0110,
+            0b0110_0110,
+            0b0011_1110,
+            0b0000_0110,
+            0b0110_0110,
+            0b0011_1100,
+            0b0000_0000,
+        ],
+        '-' => [0, 0, 0, 0b0111_1110, 0, 0, 0, 0],
+        '_' => [0, 0, 0, 0, 0, 0, 0b1111_1111, 0],
+        '|' => [0b0001_1000; 8],
+        '+' => [
+            0b0000_0000,
+            0b0001_1000,
+            0b0001_1000,
+            0b0111_1110,
+            0b0001_1000,
+            0b0001_1000,
+            0b0000_0000,
+            0b0000_0000,
+        ],
+        ':' => [
+            0,
+            0b0001_1000,
+            0b0001_1000,
+            0,
+            0b0001_1000,
+            0b0001_1000,
+            0,
+            0,
+        ],
+        '.' => [0, 0, 0, 0, 0, 0b0001_1000, 0b0001_1000, 0],
+        '<' => [
+            0b0000_1100,
+            0b0001_1000,
+            0b0011_0000,
+            0b0110_0000,
+            0b0011_0000,
+            0b0001_1000,
+            0b0000_1100,
+            0b0000_0000,
+        ],
+        '>' => [
+            0b0011_0000,
+            0b0001_1000,
+            0b0000_1100,
+            0b0000_0110,
+            0b0000_1100,
+            0b0001_1000,
+            0b0011_0000,
+            0b0000_0000,
+        ],
+        '[' => [
+            0b0011_1100,
+            0b0011_0000,
+            0b0011_0000,
+            0b0011_0000,
+            0b0011_0000,
+            0b0011_0000,
+            0b0011_1100,
+            0b0000_0000,
+        ],
+        ']' => [
+            0b0011_1100,
+            0b0000_1100,
+            0b0000_1100,
+            0b0000_1100,
+            0b0000_1100,
+            0b0000_1100,
+            0b0011_1100,
+            0b0000_0000,
+        ],
+        _ => [
+            // fallpack
+            0b0111_1110,
+            0b0100_0010,
+            0b0100_0010,
+            0b0100_0010,
+            0b0100_0010,
+            0b0100_0010,
+            0b0111_1110,
+            0b0000_0000,
+        ],
+    }
+}
