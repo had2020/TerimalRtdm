@@ -89,6 +89,132 @@ fn main() {
 }
 ```
 
+ Using the `minifb` Backend Feature
+
+`TerimalRtdm` supports an optional **`minifb` feature** that allows you to render your terminal user interface (TUI) inside a dedicated, hardware-independent graphical window instead of a standard system terminal emulator. 
+
+Because `TerimalRtdm` abstracts the rendering backend, **you do not need to change your application logic** to switch between standard terminal mode and a `minifb` window.
+
+Click details to view more information on this feature if you are planning on using it. Note that using this feature will require rewriting some code, as I used new functions for this feature!
+
+<details>
+
+---
+
+## 1. Enabling the Feature
+
+To use the `minifb` backend, enable the `minifb` feature flag in your project's `Cargo.toml`:
+
+```toml
+[dependencies]
+TerimalRtdm = { version = "0.5.0", features = ["minifb"] }
+```
+
+*(Or, if you are running examples directly within the `TerimalRtdm` repository, pass the flag via Cargo CLI:)*
+
+```bash
+cargo run --features minifb
+```
+
+---
+
+## 2. How It Works
+
+When the `minifb` feature is enabled, `TerimalRtdm` automatically redirects its core rendering pipeline:
+
+* **`App::new()`**: Initializes the internal virtual grid and spawns a `minifb` window to act as your display surface.
+* **`raw_mode(true)` & `toggle_virtual_cursor(...)`**: Handled seamlessly within the window context without altering your system's underlying TTY state.
+* **`Text::new()` & `pos!(x, y)`**: Maps colors (`Color::BrightBlue`, `Color::BrightMagenta`, etc.), styles (`Style::Bold`), and Unicode block characters directly onto the window's pixel buffer.
+* **`render(&app)`**: Flushes the current frame buffer to the `minifb` window and processes window events.
+
+You can test it out by cloning the github repo and running ```cargo run --example minifb_wrapper --features="minifb"```
+
+---
+
+## 3. Example
+
+```rust
+use ::TerimalRtdm::*;
+
+fn main() {
+    let mut app = App::new();
+    let mut shell = MinifbShell::new("TUI Native Shell", 60, 24, 2);
+
+    Text::new()
+        .foreground(Color::BrightCyan)
+        .style(Style::Bold)
+        .vanish(false)
+        .show(
+            &mut app,
+            "+--------------------------------------------------+",
+            pos!(2, 1),
+        );
+    Text::new()
+        .foreground(Color::BrightWhite)
+        .vanish(false)
+        .show(
+            &mut app,
+            "MINIFB TUI TEST   [ARROWS: MOVE | Q: EXIT",
+            pos!(2, 2),
+        );
+    Text::new()
+        .foreground(Color::BrightCyan)
+        .vanish(false)
+        .show(
+            &mut app,
+            "+--------------------------------------------------+",
+            pos!(2, 3),
+        );
+
+    mov_cur_to(&mut app, pos!(4, 2));
+
+    while shell.is_open() {
+        if shell.poll_input(&mut app) {
+            if Key::o().pressed(&mut app, KeyType::q) || Key::o().pressed(&mut app, KeyType::Esc) {
+                break;
+            }
+            if Key::o().pressed(&mut app, KeyType::RightArrow) {
+                Mov::cur().freefloat().right(&mut app, 1);
+            }
+            if Key::o().pressed(&mut app, KeyType::LeftArrow) {
+                Mov::cur().freefloat().left(&mut app, 1);
+            }
+            if Key::o().pressed(&mut app, KeyType::UpArrow) {
+                Mov::cur().freefloat().up(&mut app, 1);
+            }
+            if Key::o().pressed(&mut app, KeyType::DownArrow) {
+                Mov::cur().freefloat().down(&mut app, 1);
+            }
+        }
+
+        shell.render(&app);
+    }
+}
+
+```
+
+---
+
+<details>
+
+<summary>Compiling with the `minifb` feature on Linux, `minifb` might require X11 or Wayland development headers to create the window.</summary>
+
+So if you do get an error while compiling on Linux you can install these systems packages, or your package manager's equivalents.  
+
+* **Ubuntu / Debian:**
+  ```bash
+  sudo apt install libxkbcommon-dev libwayland-cursor0 libwayland-egl1 libx11-dev
+  ```
+* **Fedora:**
+  ```bash
+  sudo dnf install libxkbcommon-devel wayland-devel libX11-devel
+  ```
+
+
+</details>
+
+</details>
+
 ## Templates
 
 [See the TerimalRtdm Boiler Plate Repository](https://github.com/had2020/TerimalRtdm-examples)
